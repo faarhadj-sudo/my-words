@@ -32,32 +32,32 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Apply custom My words app icon & Android permissions
+      - name: Apply custom My words app icon & Android audio settings
         run: |
-          python3 -m pip install --quiet pillow
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --break-system-packages --quiet pillow || sudo apt-get update && sudo apt-get install -y python3-pil
           python3 - << 'PYEOF'
           import pathlib
           from PIL import Image
 
           src = pathlib.Path("resources/icon.png")
-          im = Image.open(src).convert("RGBA")
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192,
-          }
-          res_dir = pathlib.Path("android/app/src/main/res")
-          for folder, sz in sizes.items():
-              d = res_dir / folder
-              d.mkdir(parents=True, exist_ok=True)
-              resized = im.resize((sz, sz), Image.LANCZOS)
-              resized.save(d / "ic_launcher.png", "PNG")
-              resized.save(d / "ic_launcher_round.png", "PNG")
-              resized.save(d / "ic_launcher_foreground.png", "PNG")
+          if src.exists():
+              im = Image.open(src).convert("RGBA")
+              sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192,
+              }
+              res_dir = pathlib.Path("android/app/src/main/res")
+              for folder, sz in sizes.items():
+                  d = res_dir / folder
+                  d.mkdir(parents=True, exist_ok=True)
+                  resized = im.resize((sz, sz), Image.LANCZOS)
+                  resized.save(d / "ic_launcher.png", "PNG")
+                  resized.save(d / "ic_launcher_round.png", "PNG")
+                  resized.save(d / "ic_launcher_foreground.png", "PNG")
 
-          # Add microphone & audio permissions to AndroidManifest.xml
           manifest_p = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           txt = manifest_p.read_text(encoding="utf-8")
           perms = [
@@ -70,25 +70,16 @@ jobs:
                   txt = txt.replace("<application", perm + "\n    <application", 1)
           manifest_p.write_text(txt, encoding="utf-8")
 
-          # Enable instant audio playback without gesture lock inside Android WebView
           for java_f in pathlib.Path("android/app/src/main/java").rglob("MainActivity.java"):
               jtxt = java_f.read_text(encoding="utf-8")
               if "setMediaPlaybackRequiresUserGesture" not in jtxt:
                   jtxt = jtxt.replace(
+                      "import com.getcapacitor.BridgeActivity;",
+                      "import com.getcapacitor.BridgeActivity;\nimport android.webkit.WebSettings;"
+                  )
+                  jtxt = jtxt.replace(
                       "public class MainActivity extends BridgeActivity {}",
-                      """import android.os.Bundle;
-import android.webkit.WebSettings;
-public class MainActivity extends BridgeActivity {
-  @Override
-  public void onStart() {
-    super.onStart();
-    if (this.bridge != null && this.bridge.getWebView() != null) {
-      WebSettings ws = this.bridge.getWebView().getSettings();
-      ws.setMediaPlaybackRequiresUserGesture(false);
-      ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-    }
-  }
-}"""
+                      "public class MainActivity extends BridgeActivity {\n  @Override\n  public void onStart() {\n    super.onStart();\n    if (this.bridge != null && this.bridge.getWebView() != null) {\n      WebSettings ws = this.bridge.getWebView().getSettings();\n      ws.setMediaPlaybackRequiresUserGesture(false);\n      ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);\n    }\n  }\n}"
                   )
                   java_f.write_text(jtxt, encoding="utf-8")
           print("Applied icons, permissions & WebView audio unlock successfully.")
