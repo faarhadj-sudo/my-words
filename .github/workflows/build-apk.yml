@@ -69,7 +69,29 @@ jobs:
               if perm not in txt:
                   txt = txt.replace("<application", perm + "\n    <application", 1)
           manifest_p.write_text(txt, encoding="utf-8")
-          print("Applied icons & permissions successfully.")
+
+          # Enable instant audio playback without gesture lock inside Android WebView
+          for java_f in pathlib.Path("android/app/src/main/java").rglob("MainActivity.java"):
+              jtxt = java_f.read_text(encoding="utf-8")
+              if "setMediaPlaybackRequiresUserGesture" not in jtxt:
+                  jtxt = jtxt.replace(
+                      "public class MainActivity extends BridgeActivity {}",
+                      """import android.os.Bundle;
+import android.webkit.WebSettings;
+public class MainActivity extends BridgeActivity {
+  @Override
+  public void onStart() {
+    super.onStart();
+    if (this.bridge != null && this.bridge.getWebView() != null) {
+      WebSettings ws = this.bridge.getWebView().getSettings();
+      ws.setMediaPlaybackRequiresUserGesture(false);
+      ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+    }
+  }
+}"""
+                  )
+                  java_f.write_text(jtxt, encoding="utf-8")
+          print("Applied icons, permissions & WebView audio unlock successfully.")
           PYEOF
 
       - name: Build Debug APK
