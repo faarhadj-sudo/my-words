@@ -1,0 +1,8 @@
+{
+  "appId": "com.mywords.app",
+  "appName": "My words",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  }
+}
